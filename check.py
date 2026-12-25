@@ -196,6 +196,30 @@ def renaming_an_environment_that_runs(work):
 
 
 @check("observed")
+def who_may_enter_a_directory_made_for_its_owner_only(work):
+    """os.mkdir with mode 0o700, beside one made without a mode; in the checkout and in a temporary directory."""
+    answers = []
+    with tempfile.TemporaryDirectory(dir=HERE) as beside:
+        plain = Path(beside).parent / "plain-parent"
+        plain.mkdir()
+        try:
+            for name, parent in (("checkout", plain), ("temporary", work)):
+                for label, mode in (("0o777", 0o777), ("0o700", 0o700)):
+                    path = parent / label
+                    path.mkdir(mode=mode)
+                    path.chmod(0o755)
+                    if WINDOWS:
+                        said = " ".join(run("icacls", path).stdout.replace(str(path), "").split("Successfully")[0].split())
+                    else:
+                        said = oct(path.stat().st_mode & 0o777)
+                    answers.append(f"{name} {label}: {said}")
+                    path.rmdir()
+        finally:
+            plain.rmdir()
+    return " || ".join(answers)
+
+
+@check("observed")
 def symbolic_links(work):
     return attempt(lambda: os.symlink(work, work / "link", target_is_directory=True))
 
