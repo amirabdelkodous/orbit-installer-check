@@ -33,6 +33,9 @@ jobs:
       - name: Telemetry (Windows)
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         run: python telemetry.py
-      - name: Telemetry (Linux, macOS)
-        if: ${{ !cancelled() && runner.os != 'Windows' && matrix.os != 'macos-15-intel' }}
+      - name: Telemetry (Linux, in a network of its own - port 443 can be taken)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: sudo unshare --net sh -c 'ip link set lo up && "$0" telemetry.py' "$(python -c 'import sys; print(sys.executable)')"
+      - name: Telemetry (macOS)
+        if: ${{ !cancelled() && matrix.os == 'macos-15' }}
         run: sudo "$(python -c 'import sys; print(sys.executable)')" telemetry.py
