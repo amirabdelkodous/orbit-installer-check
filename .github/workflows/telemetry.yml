@@ -1,0 +1,37 @@
+# Standard runners only: they are free for a public repository. Never add a larger or paid runner here.
+name: Telemetry and memory
+on:
+  push:
+    branches: [main]
+    paths: [telemetry.py, telemetry-requirements.txt, memory.py, .github/workflows/telemetry.yml]
+permissions:
+  contents: read
+jobs:
+  measure:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # onnxruntime 1.32.0 has no wheel for Intel Macs
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm, macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Memory
+        if: runner.os != 'Windows'
+        run: python memory.py
+      - name: The package, by hash
+        if: ${{ !cancelled() && matrix.os != 'macos-15-intel' }}
+        run: python -m pip install --disable-pip-version-check --only-binary :all: --require-hashes -r telemetry-requirements.txt
+      - name: Telemetry (Windows)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: python telemetry.py
+      - name: Telemetry (Linux, macOS)
+        if: ${{ !cancelled() && runner.os != 'Windows' && matrix.os != 'macos-15-intel' }}
+        run: sudo "$(python -c 'import sys; print(sys.executable)')" telemetry.py

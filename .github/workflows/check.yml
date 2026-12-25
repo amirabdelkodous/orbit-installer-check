@@ -3,6 +3,7 @@ name: Installer and platform check
 on:
   push:
     branches: [main]
+    paths-ignore: [telemetry.py, telemetry-requirements.txt, memory.py, README.md, .github/workflows/telemetry.yml]
 permissions:
   contents: read
 jobs:
