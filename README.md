@@ -1,6 +1,8 @@
-# Platform check
+# Installer and platform check
 
-What an installer of Python environments can rely on, measured on real Linux, Windows and macOS machines, on x86_64 and
-ARM. It holds no code of any product: only `check.py`, written for this repository, and hashes of public packages.
+`check.py` measures what an installer of Python environments can rely on. The rest is ORBIT's installer, its tests and the
+lists they read, published by its owner only to test it on real Linux, Windows and macOS machines, on x86_64 and ARM.
+Nothing else of ORBIT is here, and no licence is granted. With Python 3.12 or newer:
 
     python check.py
+    python scripts/orbit/native_check.py --tests-only

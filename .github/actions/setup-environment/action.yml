@@ -1,0 +1,37 @@
+name: Set up the locked environment
+description: >-
+  Python of the requested version and the dependencies of uv.lock, installed
+  with scripts/ci/install.sh - the command developers use too.
+
+inputs:
+  python-version:
+    description: Python version to test with
+    required: true
+  uv-version:
+    description: uv release that reads the lockfile
+    required: false
+    default: "0.11.32"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/uv
+        key: uv-${{ runner.os }}-py${{ inputs.python-version }}-${{ hashFiles('uv.lock') }}
+    - name: Install uv
+      shell: bash
+      run: python -m pip install --disable-pip-version-check "uv==${{ inputs.uv-version }}"
+    - name: Install the locked environment
+      shell: bash
+      run: |
+        scripts/ci/install.sh "$(python -c 'import sys; print(sys.executable)')"
+        echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+    - name: Show the environment
+      shell: bash
+      run: |
+        .venv/bin/python --version
+        uv pip list --python .venv/bin/python

@@ -1,0 +1,338 @@
+{
+  "schema": "orbit-install-profiles/v1",
+  "note": "Which optional capability needs which extra of pyproject.toml. Versions and hashes live in uv.lock only. The operator-approved numerical profiles (orbit.data-cpu, orbit.ml-cpu, ...) are a different mechanism: environments/profiles and agentorg.extension_sdk.profile_environment.",
+  "python": {
+    "minimum": "3.12",
+    "tested": [
+      "3.12",
+      "3.13"
+    ]
+  },
+  "default_profiles": [
+    "core",
+    "server",
+    "postgres",
+    "universal-files"
+  ],
+  "profiles": [
+    {
+      "id": "core",
+      "title": "The runtime itself",
+      "owner": "packaging",
+      "slot": "runtime",
+      "extras": [],
+      "distributions": {
+        "pydantic": [
+          "pydantic"
+        ],
+        "jsonschema": [
+          "jsonschema"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "always present",
+      "prerequisites": [],
+      "runtime_check": true,
+      "without_it": "nothing runs"
+    },
+    {
+      "id": "server",
+      "title": "Controller HTTP API used by 'agentorg local' and the Desktop",
+      "owner": "packaging",
+      "slot": "runtime",
+      "extras": [
+        "server"
+      ],
+      "distributions": {
+        "fastapi": [
+          "fastapi"
+        ],
+        "uvicorn": [
+          "uvicorn"
+        ],
+        "httpx": [
+          "httpx"
+        ]
+      },
+      "native_code": false,
+      "enabled_by": "'agentorg local start' or 'agentorg controller-api'",
+      "prerequisites": [],
+      "runtime_check": true,
+      "without_it": "no local controller, no Desktop"
+    },
+    {
+      "id": "postgres",
+      "title": "PostgreSQL stores",
+      "owner": "packaging",
+      "slot": "runtime",
+      "extras": [
+        "postgres"
+      ],
+      "distributions": {
+        "psycopg": [
+          "psycopg"
+        ],
+        "psycopg-binary": [
+          "psycopg_binary"
+        ],
+        "psycopg-pool": [
+          "psycopg_pool"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "a DSN variable named in the deployment configuration",
+      "prerequisites": [
+        {
+          "kind": "missing_service",
+          "name": "PostgreSQL 14-18",
+          "message": "no reachable PostgreSQL server was given: name the variable that holds a DSN with --postgres-dsn-env"
+        }
+      ],
+      "runtime_check": false,
+      "without_it": "durable stores stay on files or in memory"
+    },
+    {
+      "id": "universal-files",
+      "title": "Office and PDF files",
+      "owner": "S16",
+      "slot": "runtime",
+      "extras": [
+        "universal-files"
+      ],
+      "distributions": {
+        "pypdf": [
+          "pypdf"
+        ],
+        "python-docx": [
+          "docx"
+        ],
+        "openpyxl": [
+          "openpyxl"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "file tools granted to an agent",
+      "prerequisites": [],
+      "runtime_check": true,
+      "without_it": "DOCX, XLSX and PDF contents cannot be read or checked"
+    },
+    {
+      "id": "providers",
+      "title": "OpenAI and Anthropic model clients",
+      "owner": "packaging",
+      "slot": "runtime",
+      "extras": [
+        "providers"
+      ],
+      "distributions": {
+        "openai": [
+          "openai"
+        ],
+        "anthropic": [
+          "anthropic"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "providers[] in the deployment configuration",
+      "prerequisites": [
+        {
+          "kind": "missing_credential",
+          "name": "provider API key",
+          "message": "a live call needs a key in the variable the configuration names; this check never reads or uses one"
+        }
+      ],
+      "runtime_check": false,
+      "without_it": "only the offline scripted provider"
+    },
+    {
+      "id": "auth",
+      "title": "Signed identity tokens (OIDC, ChatGPT sign-in)",
+      "owner": "packaging",
+      "slot": "runtime",
+      "extras": [
+        "auth"
+      ],
+      "distributions": {
+        "pyjwt": [
+          "jwt"
+        ],
+        "cryptography": [
+          "cryptography"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "authentication in the deployment configuration",
+      "prerequisites": [],
+      "runtime_check": false,
+      "without_it": "no OIDC or ChatGPT sign-in"
+    },
+    {
+      "id": "release-signing",
+      "title": "Ed25519 release attestations and in-process TLS certificates",
+      "owner": "packaging",
+      "slot": "runtime",
+      "extras": [
+        "release-signing"
+      ],
+      "distributions": {
+        "cryptography": [
+          "cryptography"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "release and signing commands",
+      "prerequisites": [],
+      "runtime_check": true,
+      "without_it": "release attestations cannot be signed"
+    },
+    {
+      "id": "browser",
+      "title": "Browser sessions (Playwright)",
+      "owner": "S14",
+      "slot": "runtime",
+      "extras": [
+        "browser",
+        "release-signing"
+      ],
+      "distributions": {
+        "playwright": [
+          "playwright"
+        ],
+        "cryptography": [
+          "cryptography"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "tools.browser.enabled",
+      "prerequisites": [
+        {
+          "kind": "missing_binary",
+          "name": "Chromium for the installed Playwright",
+          "message": "the browser binary is separate from the Python package and is never downloaded by ORBIT: set PLAYWRIGHT_BROWSERS_PATH to a provisioned one, or run 'playwright install chromium' yourself"
+        }
+      ],
+      "runtime_check": true,
+      "note": "a browser session loads cryptography, which the browser extra does not name (D-752): until it does, this profile adds release-signing",
+      "without_it": "no browser tools"
+    },
+    {
+      "id": "mcp",
+      "title": "Model Context Protocol servers",
+      "owner": "S18",
+      "slot": "runtime",
+      "extras": [
+        "mcp"
+      ],
+      "distributions": {
+        "mcp": [
+          "mcp"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "tools.mcp.servers[]",
+      "prerequisites": [],
+      "runtime_check": false,
+      "without_it": "no MCP tools"
+    },
+    {
+      "id": "object-storage",
+      "title": "S3-compatible artifact storage",
+      "owner": "packaging",
+      "slot": "runtime",
+      "extras": [
+        "object-storage"
+      ],
+      "distributions": {
+        "boto3": [
+          "boto3"
+        ]
+      },
+      "native_code": false,
+      "enabled_by": "the S3 blob store settings",
+      "prerequisites": [
+        {
+          "kind": "missing_credential",
+          "name": "object store account",
+          "message": "a real bucket needs an account; this check talks only to a stub on this machine"
+        }
+      ],
+      "runtime_check": false,
+      "without_it": "artifacts stay on local disk"
+    },
+    {
+      "id": "orbit-ui",
+      "title": "Terminal interface (ORBIT NEXUS)",
+      "owner": "packaging",
+      "slot": "runtime",
+      "extras": [
+        "orbit-ui"
+      ],
+      "distributions": {
+        "rich": [
+          "rich"
+        ],
+        "textual": [
+          "textual"
+        ]
+      },
+      "native_code": false,
+      "enabled_by": "'agentorg orbit'",
+      "prerequisites": [],
+      "runtime_check": false,
+      "without_it": "no full-screen terminal interface"
+    },
+    {
+      "id": "presentation",
+      "title": "PowerPoint qualification",
+      "owner": "S16",
+      "slot": "development",
+      "extras": [
+        "presentation-qualification"
+      ],
+      "distributions": {
+        "python-pptx": [
+          "pptx"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "presentation checks",
+      "prerequisites": [],
+      "runtime_check": false,
+      "without_it": "PPTX qualification tests are skipped"
+    },
+    {
+      "id": "development",
+      "title": "Tests, linters and type checks",
+      "owner": "packaging",
+      "slot": "development",
+      "extras": [
+        "dev"
+      ],
+      "distributions": {
+        "pytest": [
+          "pytest"
+        ],
+        "pytest-cov": [
+          "pytest_cov"
+        ],
+        "pytest-asyncio": [
+          "pytest_asyncio"
+        ],
+        "pytest-timeout": [
+          "pytest_timeout"
+        ],
+        "ruff": [
+          "ruff"
+        ],
+        "mypy": [
+          "mypy"
+        ]
+      },
+      "native_code": true,
+      "enabled_by": "never at run time",
+      "prerequisites": [],
+      "runtime_check": false,
+      "without_it": "the test suite cannot run"
+    }
+  ]
+}

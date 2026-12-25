@@ -1,5 +1,5 @@
 # Standard runners only: they are free for a public repository. Never add a larger or paid runner here.
-name: Platform check
+name: Installer and platform check
 on:
   push:
     branches: [main]
@@ -9,7 +9,7 @@ jobs:
   check:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -21,4 +21,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python check.py
+      - name: The platform
+        run: python check.py
+      - name: The installer's tests
+        if: ${{ !cancelled() }}
+        run: python scripts/orbit/native_check.py --tests-only --report report.json
+      - name: Report
+        if: ${{ !cancelled() }}
+        run: python -c "print(open('report.json', encoding='utf-8').read())"
