@@ -691,6 +691,26 @@ def test_nobody_else_may_write_to_what_a_careless_caller_installs(tmp_path, root
     assert [path for path in open_to_all if path.name != ".lock"] == []  # uv's own lock file, which stays empty
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_scripts_of_a_python_that_all_may_write_to_are_closed_to_others(tmp_path, root, monkeypatch):
+    """Seen on GitHub's Linux and macOS machines: venv gave 'activate' the permissions it has in their Python."""
+    real, opened = environments.call, []
+
+    def call(command, category, what, *rest):
+        answer = real(command, category, what, *rest)
+        if what == "creating the environment":
+            opened.extend(path for path in Path(command[-1]).rglob("*") if not path.is_symlink())
+            for path in opened:
+                path.chmod(0o777)
+        return answer
+
+    monkeypatch.setattr(environments, "call", call)
+    assert environments.main(["install", "--root", str(root), "--bundle", str(bundle(tmp_path))]) == 0
+    assert any(path.name == "activate" for path in opened) and dependency(root) == "1.0"
+    assert [path for path in root.rglob("*") if not path.is_symlink() and path.name != ".lock"
+            and path.stat().st_mode & 0o022] == []
+
+
 def test_an_installation_killed_at_its_very_end_is_cleaned_up(tmp_path, root):
     """It has its record already, and still the mark that it is not finished."""
     first = install(root, bundle(tmp_path, "1.0"))["active"]
@@ -976,7 +996,7 @@ def scanner(monkeypatch):
         replace(source, target)
 
     def unlink_later(path, **options):
-        if not options and Path(path).name != "lock":  # not rmtree's, and not the lock, which Windows keeps
+        if Path(path).name != "lock":  # Windows keeps it
             refused_twice("delete", path)
         unlink(path, **options)
 

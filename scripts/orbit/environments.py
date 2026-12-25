@@ -33,6 +33,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import signal
 import subprocess
 import sys
@@ -529,12 +530,19 @@ def locked(root, wait, new=False):
             lock_file(handle, False)
 
 
+def still_there(function, path, refusal):
+    """What rmtree could not remove: asked for again on Windows, the reason to stop elsewhere."""
+    if not isinstance(refusal, PermissionError) or function not in (os.unlink, os.rmdir):
+        raise refusal
+    patiently(function, path)
+
+
 def remove_owned(path, root):
     """Remove one environment or work directory of this root, and nothing a link points to."""
     if path.parent not in (root / "envs", root / "work") or path.is_symlink() or not path.is_dir():
         raise Refused("policy", f"{path} is not a directory of this root")
     try:
-        shutil.rmtree(path)
+        shutil.rmtree(path, onexc=still_there)
     except OSError as exc:
         raise Refused("busy", f"{path.name} is still in use ({exc.strerror}): try again when it is not") from None
 
@@ -588,6 +596,17 @@ def check_owner(path):
     if found.st_mode & 0o022:
         raise Refused("policy", f"other users can write to {path}: remove that permission (chmod go-w) after you "
                                 "have checked what is in it")
+
+
+def close_to_others(directory):
+    """venv copies its scripts with the permissions they have in the Python it belongs to, whatever the umask says."""
+    if os.name == "nt":
+        return
+    for folder, _, files in os.walk(directory):
+        for path in [Path(folder), *(Path(folder, name) for name in files)]:
+            mode = path.lstat().st_mode
+            if mode & 0o022 and not stat.S_ISLNK(mode):
+                path.chmod(stat.S_IMODE(mode) & ~0o022)
 
 
 def activate(root, slot, name):
@@ -746,6 +765,7 @@ def build(root, bundle_directory, bundle, found, installer="auto", any_uv=False,
         (directory / INCOMPLETE).write_text("being built\n", encoding="utf-8")
         call([found["executable"], "-I", "-m", "venv", "--without-pip", directory], "defect",
              "creating the environment")
+        close_to_others(directory)
         used = install_wheels(installer, directory, bundle_directory, work, found, any_uv)
         installed = time.monotonic() - started
         packages = installed_set(directory)
