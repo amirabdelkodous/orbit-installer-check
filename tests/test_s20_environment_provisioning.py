@@ -715,6 +715,23 @@ def test_scripts_of_a_python_that_all_may_write_to_are_closed_to_others(tmp_path
             and path.stat().st_mode & 0o022] == []
 
 
+def test_an_environment_is_as_open_as_a_directory_beside_it(tmp_path, root):
+    """On Windows a directory made with mode 0o700 is its owner's alone, whatever chmod says later."""
+    def access(path):
+        if os.name != "nt":
+            return stat.S_IMODE(path.stat().st_mode)
+        listed = subprocess.run(["icacls", str(path)], capture_output=True, text=True, errors="replace", check=True)
+        return listed.stdout.replace(str(path), "").split()
+
+    name = install(root, bundle(tmp_path))["active"]
+    beside = root / "envs" / "beside"
+    beside.mkdir()
+    assert access(root / "envs" / name) == access(beside)
+    (beside / "file").write_text("")
+    if os.name == "nt":  # what is in it has inherited the same
+        assert access(root / "envs" / name / environments.RECORD) == access(beside / "file")
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
 def test_an_environment_of_a_private_umask_stays_private(tmp_path, root):
     done = subprocess.run(command(root, "install", "--bundle", bundle(tmp_path)), capture_output=True, text=True,
