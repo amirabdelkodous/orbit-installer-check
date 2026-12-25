@@ -18,6 +18,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import sysconfig
@@ -694,21 +695,32 @@ def test_nobody_else_may_write_to_what_a_careless_caller_installs(tmp_path, root
 @pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
 def test_scripts_of_a_python_that_all_may_write_to_are_closed_to_others(tmp_path, root, monkeypatch):
     """Seen on GitHub's Linux and macOS machines: venv gave 'activate' the permissions it has in their Python."""
-    real, opened = environments.call, []
+    real, opened, modes = environments.call, [], []
 
     def call(command, category, what, *rest):
         answer = real(command, category, what, *rest)
         if what == "creating the environment":
             opened.extend(path for path in Path(command[-1]).rglob("*") if not path.is_symlink())
-            for path in opened:
-                path.chmod(0o777)
+            modes.append(stat.S_IMODE(Path(command[-1]).stat().st_mode))
+            for number, path in enumerate(opened):
+                path.chmod((0o777, 0o775, 0o757)[number % 3])
         return answer
 
     monkeypatch.setattr(environments, "call", call)
     assert environments.main(["install", "--root", str(root), "--bundle", str(bundle(tmp_path))]) == 0
     assert any(path.name == "activate" for path in opened) and dependency(root) == "1.0"
+    assert modes == [0o700]  # nobody else could reach them meanwhile
+    assert [stat.S_IMODE(path.stat().st_mode) for path in (root / "envs").iterdir()] == [0o755]
     assert [path for path in root.rglob("*") if not path.is_symlink() and path.name != ".lock"
             and path.stat().st_mode & 0o022] == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_an_environment_of_a_private_umask_stays_private(tmp_path, root):
+    done = subprocess.run(command(root, "install", "--bundle", bundle(tmp_path)), capture_output=True, text=True,
+                          check=False, umask=0o077)
+    assert done.returncode == 0, done.stderr
+    assert [stat.S_IMODE(path.stat().st_mode) for path in (root / "envs").iterdir()] == [0o700]
 
 
 def test_an_installation_killed_at_its_very_end_is_cleaned_up(tmp_path, root):
@@ -1042,6 +1054,16 @@ def test_install_and_remove_wait_for_files_another_program_has_open(tmp_path, ro
     assert not root.exists()
     assert {name for name, times in scanner.items() if name.startswith("delete") and times == 3} >= {
         "delete active.json", "delete root.json", "delete s20dep-1.0-py3-none-any.whl"}
+
+
+def test_only_what_another_program_holds_is_asked_for_again_when_a_directory_is_removed(tmp_path, monkeypatch):
+    monkeypatch.setattr(environments, "PATIENCE", 5)
+    calls = []
+    for function, refusal in ((os.unlink, OSError(errno.EIO, "broken")), (calls.append, PermissionError(13, "no"))):
+        with pytest.raises(type(refusal)) as told:
+            environments.still_there(function, tmp_path / "file", refusal)
+        assert told.value is refusal
+    assert calls == []
 
 
 def test_a_document_that_stays_in_use_is_busy_and_not_damaged(tmp_path, monkeypatch):

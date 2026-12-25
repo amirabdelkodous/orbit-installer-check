@@ -33,8 +33,8 @@ import json
 import os
 import re
 import shutil
-import stat
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -759,13 +759,14 @@ def build(root, bundle_directory, bundle, found, installer="auto", any_uv=False,
         number += 1
     # built where it will stay (scripts name their interpreter by path); the marker says it is not finished
     directory = root / "envs" / f"{name}-{number}"
-    directory.mkdir()
+    directory.mkdir(mode=0o700)  # opened for reading below, once nobody else may write to what is in it
     started = time.monotonic()
     try:
         (directory / INCOMPLETE).write_text("being built\n", encoding="utf-8")
         call([found["executable"], "-I", "-m", "venv", "--without-pip", directory], "defect",
              "creating the environment")
         close_to_others(directory)
+        directory.chmod(stat.S_IMODE((root / "envs").stat().st_mode) & 0o755)  # as the umask has it
         used = install_wheels(installer, directory, bundle_directory, work, found, any_uv)
         installed = time.monotonic() - started
         packages = installed_set(directory)
