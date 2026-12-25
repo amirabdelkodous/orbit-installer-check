@@ -150,6 +150,29 @@ def replacing_it_again_after_the_reader_closed(work):
     return f"replaced after {refused} refusals"
 
 
+@check("required")
+def renaming_a_directory_after_its_reader_closed(work):
+    """A directory with an open file inside: refused at first on some systems, passes once the file is closed."""
+    old = work / "directory"
+    old.mkdir()
+    (old / "file").write_text("x", encoding="utf-8")
+    reader = open(old / "file", encoding="utf-8")
+    timer = threading.Timer(0.5, reader.close)
+    timer.start()
+    start, refused = time.monotonic(), 0
+    while True:
+        try:
+            os.replace(old, work / "renamed")
+            break
+        except PermissionError:
+            refused += 1
+            assert time.monotonic() - start < 5, "still refused after 5 seconds"
+            time.sleep(0.05)
+    timer.join()
+    assert (work / "renamed" / "file").exists()
+    return f"renamed after {refused} refusals"
+
+
 @check("observed")
 def deleting_a_file_another_program_reads(work):
     name = work / "read"
