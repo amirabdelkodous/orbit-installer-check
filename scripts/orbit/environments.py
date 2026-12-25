@@ -759,8 +759,7 @@ def build(root, bundle_directory, bundle, found, installer="auto", any_uv=False,
         number += 1
     # built where it will stay (scripts name their interpreter by path); the marker says it is not finished
     directory = root / "envs" / f"{name}-{number}"
-    # opened for reading below, once nobody else may write to what is in it; on Windows 0o700 would close it for good
-    directory.mkdir(mode=0o777 if os.name == "nt" else 0o700)
+    directory.mkdir(mode=0o700)  # opened for reading below, once nobody else may write to what is in it
     started = time.monotonic()
     try:
         (directory / INCOMPLETE).write_text("being built\n", encoding="utf-8")

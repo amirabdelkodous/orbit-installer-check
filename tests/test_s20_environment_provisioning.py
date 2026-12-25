@@ -723,7 +723,11 @@ def test_an_environment_is_as_open_as_a_directory_beside_it(tmp_path, root):
         listed = subprocess.run(["icacls", str(path)], capture_output=True, text=True, errors="replace", check=True)
         return listed.stdout.replace(str(path), "").split()
 
-    name = install(root, bundle(tmp_path))["active"]
+    install(root, bundle(tmp_path, "1.0"))
+    if os.name == "nt":  # pytest's own directories are closed to others; let the ordinary users in
+        subprocess.run(["icacls", str(root / "envs"), "/grant", "*S-1-5-32-545:(OI)(CI)(RX)"], capture_output=True,
+                       check=True)
+    name = install(root, bundle(tmp_path, "2.0"))["active"]
     beside = root / "envs" / "beside"
     beside.mkdir()
     assert access(root / "envs" / name) == access(beside)
