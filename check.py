@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import venv
 from pathlib import Path
@@ -124,6 +125,29 @@ def replacing_a_file_another_program_reads(work):
     new.write_text("new", encoding="utf-8")
     with open(old, encoding="utf-8"):
         return attempt(lambda: os.replace(new, old))
+
+
+@check("required")
+def replacing_it_again_after_the_reader_closed(work):
+    """Trying again for a while is enough: the reader closes the file after half a second."""
+    old, new = work / "brief", work / "brief.new"
+    old.write_text("old", encoding="utf-8")
+    new.write_text("new", encoding="utf-8")
+    reader = open(old, encoding="utf-8")
+    timer = threading.Timer(0.5, reader.close)
+    timer.start()
+    start, refused = time.monotonic(), 0
+    while True:
+        try:
+            os.replace(new, old)
+            break
+        except PermissionError:
+            refused += 1
+            assert time.monotonic() - start < 5, "still refused after 5 seconds"
+            time.sleep(0.05)
+    timer.join()
+    assert old.read_text(encoding="utf-8") == "new"
+    return f"replaced after {refused} refusals"
 
 
 @check("observed")
